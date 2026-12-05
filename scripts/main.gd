@@ -69,13 +69,16 @@ func _ready() -> void:
 
 # ── Kinézet ────────────────────────────────────────────────
 
-func _stilus(szin: Color, keret: Color, sarok := 8, vastag := 2) -> StyleBoxFlat:
+func _stilus(szin: Color, keret: Color, sarok := 8, vastag := 2, ragyogas := Color(0, 0, 0, 0), ragy_meret := 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = szin
 	s.border_color = keret
 	s.set_border_width_all(vastag)
 	s.set_corner_radius_all(sarok)
 	s.set_content_margin_all(8)
+	s.shadow_color = ragyogas
+	s.shadow_size = ragy_meret
+	s.anti_aliasing = true
 	return s
 
 
@@ -84,10 +87,10 @@ func _tema() -> Theme:
 	t.default_font = Rajz.szoveg_betu
 	t.default_font_size = 20
 	for o in ["Button", "OptionButton", "MenuButton"]:
-		t.set_stylebox("normal", o, _stilus(Color("1d4f7a"), Color("4f9fd8"), 12))
-		t.set_stylebox("hover", o, _stilus(Color("2a6ea8"), Rajz.NEON_K, 12))
-		t.set_stylebox("pressed", o, _stilus(Color("123756"), Rajz.NEON_K, 12))
-		t.set_stylebox("disabled", o, _stilus(Color(0.14, 0.2, 0.3, 0.8), Color(0.3, 0.4, 0.55), 12))
+		t.set_stylebox("normal", o, _stilus(Color(0.07, 0.15, 0.3, 0.82), Color(Rajz.NEON_K, 0.45), 14, 1))
+		t.set_stylebox("hover", o, _stilus(Color(0.1, 0.26, 0.46, 0.92), Rajz.NEON_K, 14, 1, Color(Rajz.NEON_K, 0.35), 10))
+		t.set_stylebox("pressed", o, _stilus(Color(0.04, 0.1, 0.2, 0.95), Rajz.NEON_K, 14, 2, Color(Rajz.NEON_K, 0.25), 6))
+		t.set_stylebox("disabled", o, _stilus(Color(0.08, 0.11, 0.18, 0.7), Color(0.3, 0.4, 0.55, 0.4), 14, 1))
 		t.set_stylebox("focus", o, StyleBoxEmpty.new())
 		t.set_color("font_color", o, Color.WHITE)
 		t.set_color("font_hover_color", o, Color.WHITE)
@@ -95,7 +98,9 @@ func _tema() -> Theme:
 		t.set_color("font_disabled_color", o, Color(0.7, 0.78, 0.88))
 		t.set_font("font", o, Rajz.vastag_betu)
 		t.set_font_size("font_size", o, 19)
-	t.set_stylebox("panel", "PanelContainer", _stilus(Rajz.PANEL, Rajz.PANEL_KERET, 16))
+	var pn := _stilus(Color(0.025, 0.04, 0.1, 0.78), Color(Rajz.NEON_K, 0.22), 20, 1, Color(0, 0, 0, 0.45), 18)
+	pn.set_content_margin_all(12)
+	t.set_stylebox("panel", "PanelContainer", pn)
 	t.set_stylebox("normal", "LineEdit", _stilus(Color("fbfbf6"), Rajz.NEON_K, 10))
 	t.set_stylebox("focus", "LineEdit", _stilus(Color("ffffff"), Rajz.NEON_R, 10))
 	t.set_color("font_color", "LineEdit", Rajz.TINTA)
@@ -113,10 +118,10 @@ func _tema() -> Theme:
 	t.set_font_size("normal_font_size", "RichTextLabel", 17)
 	t.set_font_size("bold_font_size", "RichTextLabel", 17)
 	t.set_font_size("italics_font_size", "RichTextLabel", 17)
-	t.set_stylebox("panel", "PopupMenu", _stilus(Color("0f2238"), Rajz.PANEL_KERET, 10))
+	t.set_stylebox("panel", "PopupMenu", _stilus(Color(0.04, 0.08, 0.16, 0.97), Color(Rajz.NEON_K, 0.35), 12, 1))
 	t.set_color("font_color", "PopupMenu", Rajz.SZOVEG)
 	t.set_color("font_hover_color", "PopupMenu", Rajz.NEON_K)
-	t.set_stylebox("hover", "PopupMenu", _stilus(Color("1d4f7a"), Color("1d4f7a"), 6, 0))
+	t.set_stylebox("hover", "PopupMenu", _stilus(Color(0.1, 0.26, 0.46), Color(0.1, 0.26, 0.46), 8, 0))
 	return t
 
 
@@ -140,6 +145,9 @@ func _uj_kepernyo(hatter := true) -> Control:
 			cr.set_anchors_preset(Control.PRESET_FULL_RECT)
 			cr.color = Rajz.HATTER
 			_kepernyo.add_child(cr)
+		var cs := Csillagok.new()
+		cs.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_kepernyo.add_child(cs)
 	return _kepernyo
 
 
@@ -225,16 +233,26 @@ func _fomenu(hiba := "") -> void:
 	jatek_fut = false
 	mod = ""
 	var k := _uj_kepernyo()
-	var v := _panel(k, 460)
-	var cim := _cimke(v, Nyelv.t("cim").to_upper(), 50, true, true)
+	var v := _panel(k, 560)
+	var cim := _cimke(v, Nyelv.t("cim").to_upper(), 46, true, true)
+	cim.autowrap_mode = TextServer.AUTOWRAP_OFF
 	cim.add_theme_color_override("font_color", Color.WHITE)
-	cim.add_theme_constant_override("outline_size", 14)
-	cim.add_theme_color_override("font_outline_color", Rajz.NEON_R.darkened(0.2))
-	_cimke(v, Nyelv.t("alcim"), 18).add_theme_color_override("font_color", Rajz.NEON_K)
+	cim.add_theme_constant_override("outline_size", 10)
+	cim.add_theme_color_override("font_outline_color", Color(Rajz.NEON_R, 0.85))
+	cim.add_theme_constant_override("shadow_outline_size", 22)
+	cim.add_theme_color_override("font_shadow_color", Color(Rajz.NEON_R, 0.35))
+	cim.add_theme_constant_override("shadow_offset_x", 0)
+	cim.add_theme_constant_override("shadow_offset_y", 0)
+	var csik := ColorRect.new()
+	csik.custom_minimum_size = Vector2(0, 2)
+	csik.color = Color(Rajz.NEON_K, 0.5)
+	v.add_child(csik)
+	_cimke(v, Nyelv.t("alcim"), 17).add_theme_color_override("font_color", Rajz.NEON_K)
 	if hiba != "":
 		_cimke(v, hiba, 18).add_theme_color_override("font_color", Rajz.PIROS)
 	var sz := _gomb(v, Nyelv.t("szabaly"), _szabaly_menu)
-	sz.add_theme_stylebox_override("normal", _stilus(Color("b8521e"), Rajz.NEON_R, 12))
+	sz.add_theme_stylebox_override("normal", _stilus(Color(0.75, 0.32, 0.1, 0.9), Rajz.NEON_R, 14, 1, Color(Rajz.NEON_R, 0.35), 10))
+	sz.add_theme_stylebox_override("hover", _stilus(Color(0.88, 0.42, 0.14, 0.95), Color("ffc08a"), 14, 1, Color(Rajz.NEON_R, 0.5), 14))
 	if not Adat.mentett_jatek().is_empty():
 		_gomb(v, Nyelv.t("folytat"), _folytat)
 	_gomb(v, Nyelv.t("uj_jatek"), _uj_jatek_menu)
@@ -818,6 +836,8 @@ func _asztal() -> void:
 	_fordulo_cimke.size = Vector2(1252, 28)
 	_fordulo_cimke.add_theme_font_size_override("normal_font_size", 16)
 	_fordulo_cimke.add_theme_font_size_override("bold_font_size", 16)
+	_fordulo_cimke.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	_fordulo_cimke.add_theme_constant_override("shadow_offset_y", 1)
 	k.add_child(_fordulo_cimke)
 	# a hajó
 	_hajo = Hajo.new()
@@ -932,13 +952,16 @@ func _panel_rajz(p: Control, i: int) -> void:
 	var sz := Rajz.szin(i)
 	var soron := i in Szabaly.varunk(a) and not _anim
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.04, 0.07, 0.15, 0.92)
-	sb.set_corner_radius_all(10)
-	sb.border_color = sz if (soron or i == nezo) else Color(sz, 0.4)
-	sb.set_border_width_all(3 if soron else 2)
-	sb.shadow_color = Color(sz, 0.35 if soron else 0.0)
-	sb.shadow_size = 8 if soron else 0
+	sb.bg_color = Color(0.025, 0.045, 0.11, 0.8)
+	sb.set_corner_radius_all(16)
+	sb.border_color = sz if (soron or i == nezo) else Color(sz, 0.3)
+	sb.set_border_width_all(2 if soron else 1)
+	sb.shadow_color = Color(sz, 0.45) if soron else Color(0, 0, 0, 0.35)
+	sb.shadow_size = 12 if soron else 6
 	p.draw_style_box(sb, Rect2(Vector2.ZERO, p.size))
+	# felül a játékos színével halvány fény
+	p.draw_polygon(PackedVector2Array([Vector2(14, 1), Vector2(p.size.x - 14, 1), Vector2(p.size.x - 2, 30), Vector2(2, 30)]),
+		PackedColorArray([Color(sz, 0.22), Color(sz, 0.22), Color(sz, 0.0), Color(sz, 0.0)]))
 	Rajz.jelolo(p, Vector2(32, 34), 24, i, false, int(j["kar"]))
 	var w := p.size.x - 66
 	Rajz.szoveg(p, Vector2(62, 22), str(j["nev"]), 16, Rajz.SZOVEG, w, HORIZONTAL_ALIGNMENT_LEFT, Rajz.vastag_betu)

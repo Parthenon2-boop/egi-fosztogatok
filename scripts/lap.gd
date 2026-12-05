@@ -31,26 +31,41 @@ func _gui_input(e: InputEvent) -> void:
 func _draw() -> void:
 	Rajz.betuk()
 	var r := Rect2(Vector2.ZERO, size)
-	if kattinthato and _folotte:
-		r = Rect2(Vector2(0, -6), size)
+	var emel := kattinthato and _folotte
+	if emel:
+		r = Rect2(Vector2(0, -8), size)
 	var sz: Color = SZINEK.get(l, Color.GRAY)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("0f1830") if l != "?" else Color("1a2747")
-	sb.set_corner_radius_all(8 if kicsi else 12)
-	sb.border_color = Color.WHITE if kijelolt else sz
-	sb.set_border_width_all(3 if kijelolt else 2)
-	sb.shadow_color = Color(sz, 0.5) if (kijelolt or (kattinthato and _folotte)) else Color(0, 0, 0, 0.4)
-	sb.shadow_size = 10 if kijelolt else 4
-	draw_style_box(sb, r)
 	var m := Color(1, 1, 1, 0.4) if halvany else Color.WHITE
-	# fejsáv a gazda színével
+	var sarok := 8 if kicsi else 14
+	# árnyék / ragyogás
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("0c1428") if l != "?" else Color("17223f")
+	sb.set_corner_radius_all(sarok)
+	sb.border_color = Color.WHITE if kijelolt else Color(sz, 0.85 if not halvany else 0.35)
+	sb.set_border_width_all(3 if kijelolt else (1 if kicsi else 2))
+	sb.shadow_color = Color(sz, 0.55) if (kijelolt or emel) else Color(0, 0, 0, 0.45)
+	sb.shadow_size = 14 if (kijelolt or emel) else 5
+	sb.shadow_offset = Vector2(0, 3)
+	draw_style_box(sb, r)
+	# belső színátmenet: felül a lap színe halványan
+	var bel := r.grow(-2)
+	draw_polygon(PackedVector2Array([bel.position + Vector2(sarok * 0.6, 0), Vector2(bel.end.x - sarok * 0.6, bel.position.y),
+		Vector2(bel.end.x, bel.position.y + bel.size.y * 0.6), Vector2(bel.position.x, bel.position.y + bel.size.y * 0.6)]),
+		PackedColorArray([Color(sz, 0.28 * m.a), Color(sz, 0.28 * m.a), Color(sz, 0.0), Color(sz, 0.0)]))
+	# a kijátszó színe: kis sáv felül
 	if gazda >= 0:
-		draw_rect(Rect2(r.position + Vector2(6, 3), Vector2(r.size.x - 12, 4)), Rajz.szin(gazda) * m)
-	var k := r.get_center() + Vector2(0, -r.size.y * 0.1)
-	var s := minf(r.size.x, r.size.y) * (0.22 if not kicsi else 0.26)
-	ikon(self, l, k, s, Color(sz.lightened(0.25), m.a))
+		var gs := StyleBoxFlat.new()
+		gs.bg_color = Rajz.szin(gazda) * m
+		gs.set_corner_radius_all(2)
+		draw_style_box(gs, Rect2(r.position + Vector2(r.size.x * 0.25, 4), Vector2(r.size.x * 0.5, 4)))
+	var k := r.get_center() + Vector2(0, -r.size.y * (0.1 if not kicsi else 0.02))
+	var s := minf(r.size.x, r.size.y) * (0.22 if not kicsi else 0.25)
+	# ragyogó kör az ikon mögött
+	for g in 3:
+		draw_circle(k, s * (1.55 - g * 0.3), Color(sz, (0.06 + g * 0.05) * m.a))
+	ikon(self, l, k, s, Color(sz.lightened(0.3), m.a))
 	if not kicsi:
-		Rajz.szoveg(self, Vector2(r.position.x, r.end.y - 10), Nyelv.t("l_" + l), 15, Color(Rajz.SZOVEG, m.a), r.size.x,
+		Rajz.szoveg(self, Vector2(r.position.x, r.end.y - 11), Nyelv.t("l_" + l), 14, Color(Rajz.SZOVEG, m.a), r.size.x,
 			HORIZONTAL_ALIGNMENT_CENTER, Rajz.vastag_betu)
 
 
