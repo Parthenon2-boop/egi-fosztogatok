@@ -131,6 +131,9 @@ jobs:
           cd build/web && zip -r ../../egi_fosztogatok-web.zip . && cd ../..
           cp build/macos/egi_fosztogatok-macos.zip .
           ls -la *.zip
+          # ellenőrzőösszegek a ParthLaunchernek (letöltés-ellenőrzés, iskolai hálózat mód)
+          sha256sum *.zip *.apk 2>/dev/null > SHA256SUMS.txt || true
+          cat SHA256SUMS.txt
 
       - name: Kiadás közzététele
         uses: softprops/action-gh-release@v2
@@ -148,6 +151,7 @@ jobs:
             - **egi_fosztogatok-android.apk** – Android (telepítés: engedélyezd az ismeretlen forrásból való telepítést)
           fail_on_unmatched_files: false
           files: |
+            SHA256SUMS.txt
             egi_fosztogatok-windows.zip
             egi_fosztogatok-macos.zip
             egi_fosztogatok-web.zip
