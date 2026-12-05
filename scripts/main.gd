@@ -29,6 +29,27 @@ var _lat: Dictionary = {}       # a hajón éppen látszó pillanatkép (az anim
 var _aktiv_ki := -1
 var _rejt := false
 var _vendeg_var := -1
+var _szunet_fedo: Control = null    # a nyitott szünetmenü (csak egy lehet)
+var _szunet_szabaly: Control = null # a szünetmenüből nyitott szabálylap
+var _vege_fedo: Control = null      # a végeredmény-ablak
+var _vissza_cel := Callable()       # menükben: hová visz a Vissza (Esc, Android vissza-gomb); üres: a főmenüben vagyunk
+
+# gyakorlójáték: egy gépi ellenfél, rögzített mag és fordulók, lépésenként felugró tippek
+const GYAK_MAG := 21                # a játékos kezd, és a saját moduljában van zsákmány
+const GYAK_FORDULOK := [
+	{"k": ["n", "n", "n"], "e": ""},
+	{"k": ["n", "r", "n", "n"], "e": ""},
+	{"k": ["n", "n", "n", "n"], "e": ""},
+]
+const GYAK_TIPPEK := ["start", "lapok", "program", "kozos", "rablas", "valaszt", "zsakmany", "loves", "rejtett", "vege"]
+## a tipp ablaka hol álljon: fent (a kéz és a lehetőségek látsszanak), lent (a hajó látsszon) vagy középen
+const GYAK_HELY := {"lapok": "fent", "program": "fent", "rejtett": "fent", "valaszt": "fent", "vege": "kozep"}
+var _gyak := false
+var _gyak_ki := false               # a játékos kikapcsolta a tippeket
+var _gyak_lattuk := {}
+var _gyak_sor: Array = []           # eseményből fakadó, még meg nem mutatott tippek
+var _tipp_fedo: Control = null
+var _tipp_id := ""
 
 # a játéktér elemei
 var _kozep: Control
@@ -48,6 +69,7 @@ func _ready() -> void:
 	Halo.uzenet.connect(_halo_uzenet)
 	Halo.allapot_valtozott.connect(_halo_allapot)
 	get_tree().auto_accept_quit = true
+	get_tree().quit_on_go_back = false   # az Android vissza-gombját magunk kezeljük (_vissza_gomb)
 	if bool(Adat.beall["teljes"]) and not OS.has_feature("web"):
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	var args := OS.get_cmdline_user_args()
@@ -128,7 +150,16 @@ func _tema() -> Theme:
 func _uj_kepernyo(hatter := true) -> Control:
 	if _kepernyo:
 		_kepernyo.queue_free()
+	# a képernyő fölötti ablakok (átadás, szünet, végeredmény, tipp) a régi képernyővel együtt mennek
+	for o in [_fedo, _szunet_fedo, _vege_fedo, _tipp_fedo]:
+		if is_instance_valid(o):
+			o.queue_free()
 	_fedo = null
+	_szunet_fedo = null
+	_szunet_szabaly = null
+	_vege_fedo = null
+	_tipp_fedo = null
+	_vissza_cel = _fomenu
 	_kepernyo = Control.new()
 	_kepernyo.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_kepernyo)
@@ -232,7 +263,9 @@ func _fomenu(hiba := "") -> void:
 	Halo.bezar()
 	jatek_fut = false
 	mod = ""
+	_gyak = false
 	var k := _uj_kepernyo()
+	_vissza_cel = Callable()
 	var v := _panel(k, 560)
 	var cim := _cimke(v, Nyelv.t("cim").to_upper(), 46, true, true)
 	cim.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -250,9 +283,28 @@ func _fomenu(hiba := "") -> void:
 	_cimke(v, Nyelv.t("alcim"), 17).add_theme_color_override("font_color", Rajz.NEON_K)
 	if hiba != "":
 		_cimke(v, hiba, 18).add_theme_color_override("font_color", Rajz.PIROS)
+	# első indításkor: ajánló a gyakorlójátékhoz
+	if hiba == "" and not bool(Adat.beall["gyak_kesz"]) and not bool(Adat.beall["gyak_nem"]) and float(Adat.stat["jatszott"]) == 0.0:
+		var doboz := PanelContainer.new()
+		doboz.add_theme_stylebox_override("panel", _stilus(Color(0.2, 0.12, 0.03, 0.85), Rajz.ARANY, 14, 1, Color(Rajz.ARANY, 0.3), 10))
+		v.add_child(doboz)
+		var dv := VBoxContainer.new()
+		dv.add_theme_constant_override("separation", 6)
+		doboz.add_child(dv)
+		_cimke(dv, Nyelv.t("gy_ajanl"), 19).add_theme_color_override("font_color", Rajz.ARANY)
+		var dh := HBoxContainer.new()
+		dh.alignment = BoxContainer.ALIGNMENT_CENTER
+		dh.add_theme_constant_override("separation", 14)
+		dv.add_child(dh)
+		_gomb(dh, Nyelv.t("gy_igen"), _gyakorlo).custom_minimum_size.x = 200
+		_gomb(dh, Nyelv.t("gy_nem"), func():
+			Adat.beall["gyak_nem"] = true
+			Adat.ment_beall()
+			_fomenu()).custom_minimum_size.x = 160
 	var sz := _gomb(v, Nyelv.t("szabaly"), _szabaly_menu)
 	sz.add_theme_stylebox_override("normal", _stilus(Color(0.75, 0.32, 0.1, 0.9), Rajz.NEON_R, 14, 1, Color(Rajz.NEON_R, 0.35), 10))
 	sz.add_theme_stylebox_override("hover", _stilus(Color(0.88, 0.42, 0.14, 0.95), Color("ffc08a"), 14, 1, Color(Rajz.NEON_R, 0.5), 14))
+	_gomb(v, Nyelv.t("gyakorlo"), _gyakorlo)
 	if not Adat.mentett_jatek().is_empty():
 		_gomb(v, Nyelv.t("folytat"), _folytat)
 	_gomb(v, Nyelv.t("uj_jatek"), _uj_jatek_menu)
@@ -266,6 +318,7 @@ func _fomenu(hiba := "") -> void:
 
 func _szabaly_menu(vissza := Callable()) -> void:
 	var k := _uj_kepernyo()
+	_vissza_cel = vissza if vissza.is_valid() else _fomenu
 	var v := _panel(k, 900)
 	_cimke(v, Nyelv.t("szabaly"), 32, true, true)
 	v.add_child(_szabaly_doboz(520))
@@ -286,6 +339,7 @@ func _szabaly_doboz(mag: float) -> ScrollContainer:
 
 
 func _uj_jatek_menu() -> void:
+	_gyak = false
 	var k := _uj_kepernyo()
 	var v := _panel(k, 1180)
 	_cimke(v, Nyelv.t("uj_jatek"), 30, true, true)
@@ -359,6 +413,7 @@ func _uj_jatek_menu() -> void:
 
 func _beall_menu(vissza := Callable()) -> void:
 	var k := _uj_kepernyo()
+	_vissza_cel = vissza if vissza.is_valid() else _fomenu
 	var v := _panel(k, 560)
 	_cimke(v, Nyelv.t("beall"), 32, true, true)
 	var nev := LineEdit.new()
@@ -399,7 +454,7 @@ func _beall_menu(vissza := Callable()) -> void:
 
 func _stat_menu() -> void:
 	var k := _uj_kepernyo()
-	var v := _panel(k, 520)
+	var v := _panel(k, 640)
 	_cimke(v, Nyelv.t("stat"), 32, true, true)
 	var s := Adat.stat
 	var g := GridContainer.new()
@@ -417,6 +472,42 @@ func _stat_menu() -> void:
 		_cimke(g, Nyelv.t(sor[0]), 19, false)
 		var l := _cimke(g, str(sor[1]), 19, false)
 		l.add_theme_color_override("font_color", Rajz.ARANY)
+	# érmek
+	var megvan := Adat.eremek()
+	_cimke(v, "%s  ·  %d / %d" % [Nyelv.t("eremek"), megvan.size(), Adat.EREMEK.size()], 22, true, true)
+	var gorg := ScrollContainer.new()
+	gorg.custom_minimum_size = Vector2(600, 220)
+	gorg.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(gorg)
+	var lista := VBoxContainer.new()
+	lista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lista.add_theme_constant_override("separation", 4)
+	gorg.add_child(lista)
+	for e in Adat.EREMEK:
+		var kesz: bool = e["id"] in megvan
+		var sor := HBoxContainer.new()
+		sor.add_theme_constant_override("separation", 10)
+		lista.add_child(sor)
+		var ikon := Control.new()
+		ikon.custom_minimum_size = Vector2(26, 26)
+		ikon.draw.connect(func(): _erem_ikon(ikon, Vector2(13, 13), 11, kesz))
+		sor.add_child(ikon)
+		var nv := VBoxContainer.new()
+		nv.add_theme_constant_override("separation", 0)
+		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sor.add_child(nv)
+		var nl := _cimke(nv, _erem_nev(str(e["id"])), 17, false)
+		nl.add_theme_font_override("font", Rajz.vastag_betu)
+		nl.add_theme_color_override("font_color", Rajz.ARANY if kesz else Rajz.HALVANY)
+		_cimke(nv, _erem_leiras(str(e["id"])), 13, false).add_theme_color_override("font_color", Rajz.SZOVEG if kesz else Rajz.HALVANY)
+		var al := Adat.erem_allas(e)
+		var pl := _cimke(sor, "✓" if kesz else "%d / %d" % [int(minf(al[0], al[1])), int(al[1])], 15, false)
+		pl.add_theme_color_override("font_color", Rajz.ZOLD if kesz else Rajz.HALVANY)
+		pl.custom_minimum_size.x = 90
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var hezag := Control.new()
+		hezag.custom_minimum_size.x = 14
+		sor.add_child(hezag)
 	var torol: Button
 	torol = _gomb(v, Nyelv.t("stat_torol"), func():
 		if torol.text != Nyelv.t("biztos"):
@@ -430,6 +521,7 @@ func _stat_menu() -> void:
 # ── Online szoba ───────────────────────────────────────────
 
 func _online_menu() -> void:
+	_gyak = false
 	var v := _panel(_uj_kepernyo(), 500)
 	_cimke(v, Nyelv.t("online"), 32, true, true)
 	Fiok.beolvas()
@@ -743,7 +835,7 @@ func _indit_uj() -> void:
 		if kar < 0:
 			kar = szabad.pop_back() if not szabad.is_empty() else randi() % Szabaly.KARAKTEREK
 		jk.append({"nev": h["nev"], "gep": h["tipus"] == "gep", "kar": kar})
-	a = Szabaly.uj(jk, randi())
+	a = Szabaly.uj(jk, GYAK_MAG if _gyak else randi(), GYAK_FORDULOK if _gyak else [])
 	_vege_mutatva = false
 	if mod == "gazda":
 		en = 0
@@ -764,6 +856,7 @@ func _folytat() -> void:
 	a = Szabaly.normalizal(m["a"])
 	helyek = m["helyek"]
 	mod = "helyi"
+	_gyak = false
 	_vege_mutatva = false
 	nezo = _egyetlen_ember()
 	_latott = a["naplo"].size()
@@ -771,7 +864,7 @@ func _folytat() -> void:
 
 
 func _mentes() -> void:
-	if mod == "helyi" and jatek_fut and a["nyertes"] == "":
+	if mod == "helyi" and jatek_fut and a["nyertes"] == "" and not _gyak:
 		Adat.ment_jatek({"a": a, "helyek": helyek})
 
 
@@ -1007,8 +1100,9 @@ func _frissit() -> void:
 			t = "[b][color=#ffc94a]%s[/color][/b]" % t
 		korok.append(t)
 	var fazis := Nyelv.t("terv") if str(a["fazis"]) == "terv" else Nyelv.t("rablas")
-	_fordulo_cimke.text = "[b]%s[/b]  ·  [color=#4fd8ff]%s[/color]  ·  %s  ·  [color=#ff8a3d]%s[/color]: %s" % [
-		Nyelv.t("fordulo_n") % (mini(int(a["fordulo"]), 4) + 1), fazis, " › ".join(korok),
+	var esem := str(f["e"])
+	_fordulo_cimke.text = ("[b]%s[/b]  ·  [color=#4fd8ff]%s[/color]  ·  %s  ·  [color=#ff8a3d]%s[/color]" + (": %s" if esem != "" else "%s")) % [
+		Nyelv.t("fordulo_n") % [mini(int(a["fordulo"]), a["fordulok"].size() - 1) + 1, a["fordulok"].size()], fazis, " › ".join(korok),
 		Nyelv.t("e_" + str(f["e"])), Nyelv.t("ee_" + str(f["e"]))]
 	_ido.text = _ido_szoveg(float(a["ido"]))
 	_hajo.s = _lat
@@ -1035,7 +1129,7 @@ func _frissit() -> void:
 
 func _en_lepek() -> bool:
 	return jatek_fut and nezo >= 0 and _helyi_ember(nezo) and nezo in Szabaly.varunk(a) and a["nyertes"] == "" \
-		and _fedo == null and not _gepi(nezo) and not _anim
+		and _fedo == null and not _gepi(nezo) and not _anim and not _megallitva() 		and not (_gyak and _latott < a["naplo"].size())   # gyakorláskor előbb lemegy minden esemény (és a tippje)
 
 
 func _akcio_frissit() -> void:
@@ -1191,7 +1285,7 @@ func _esemeny(e: Dictionary) -> void:
 			var korok: Array = e["k"].map(func(x): return Nyelv.t("kt_" + str(x)))
 			_naplo_ir(Nyelv.t("n_fordulo") % [int(e["n"]) + 1, ", ".join(korok), Nyelv.t("e_" + str(e["e"]))], Rajz.ARANY)
 			Hang.szol("csengo")
-			_felirat(Nyelv.t("fordulo_n") % (int(e["n"]) + 1), Rajz.NEON_K, 1.4 / tempo)
+			_felirat(Nyelv.t("fordulo_n") % [int(e["n"]) + 1, a["fordulok"].size()], Rajz.NEON_K, 1.4 / tempo)
 			await _var(0.9 / tempo)
 		"kijatsz":
 			var l := str(e["l"])
@@ -1262,11 +1356,16 @@ func _esemeny(e: Dictionary) -> void:
 			p.queue_redraw()
 		if t in ["mozog", "szint", "lo", "rabol", "ut", "robot", "menekul", "esemeny"]:
 			await _var(0.55 / tempo)
+	if _gyak:
+		_gyak_esemeny(t)
 	_aktiv_ki = -1
 
 
+## várakozás az animációban; helyi játékban a szünet (szünetmenü, tipp) alatt nem megy tovább
 func _var(mp: float) -> void:
 	await get_tree().create_timer(maxf(mp, 0.01)).timeout
+	while _megallitva():
+		await get_tree().process_frame
 
 
 func _felirat(s: String, szin: Color, ido: float) -> void:
@@ -1370,10 +1469,17 @@ func _process(delta: float) -> void:
 						_naplo_ir(Nyelv.t("n_kiesett") % h["nev"], Color("ff8a6a"))
 	if not jatek_fut or _kozep == null:
 		return
+	# helyi játékban a szünetmenü és a tipp tényleg megállítja a játékot (gép, animáció, óra);
+	# online a közös játék megy tovább, ott a menü csak megjelenik
+	if _megallitva():
+		return
 	if a["nyertes"] == "":
 		a["ido"] = float(a["ido"]) + delta
 	if _anim:
 		return
+	if _gyak and not _gyak_sor.is_empty():
+		if _gyak_tipp(str(_gyak_sor.pop_front())):
+			return
 	if _latott < a["naplo"].size():
 		_anim = true
 		_frissit()
@@ -1382,10 +1488,15 @@ func _process(delta: float) -> void:
 		await _esemeny(e)
 		_anim = false
 		_frissit()
+		# gyakorláskor az állapot-tipp azonnal jöjjön, mielőtt a játékos léphetne
+		if _gyak and jatek_fut and _latott >= a["naplo"].size() and _gyak_sor.is_empty():
+			_gyak_allapot()
 		return
 	if _ujra_frissit:
 		_ujra_frissit = false
 		_frissit()
+	if _gyak and _gyak_allapot():
+		return
 	if a["nyertes"] != "":
 		if not _vege_mutatva:
 			_vege_mutatva = true
@@ -1449,17 +1560,24 @@ func _vege_kepernyo() -> void:
 	var ny: Array = a.get("nyertesek", []).map(func(x): return int(x))
 	var sajat: int = en if mod != "helyi" else (_emberek()[0] if _emberek().size() == 1 else -1)
 	Hang.szol("gyozelem" if sajat < 0 or sajat in ny else "vereseg")
-	if mod == "helyi":
+	var uj_eremek: Array = []
+	if _gyak:
+		uj_eremek = Adat.gyakorlo_kesz()
+	elif mod == "helyi":
 		Adat.torol_mentes()
 		if _emberek().size() == 1:
-			Adat.meccs_vege(a, _emberek()[0])
+			uj_eremek = Adat.meccs_vege(a, _emberek()[0])
 	else:
-		Adat.meccs_vege(a, en)
+		uj_eremek = Adat.meccs_vege(a, en)
+	var jatek := a
 	await _var(1.2)
+	if not jatek_fut or not is_same(a, jatek):
+		return
 	var f := ColorRect.new()
 	f.color = Color(0.02, 0.03, 0.08, 0.9)
 	f.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(f)
+	_vege_fedo = f
 	var v := _panel(f, 640)
 	_cimke(v, Nyelv.t("vege_cim"), 40, true, true)
 	var nevek: Array = ny.map(func(x): return _jnev(x))
@@ -1495,26 +1613,50 @@ func _vege_kepernyo() -> void:
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 14)
 	v.add_child(h)
-	if mod != "vendeg":
+	if _gyak:
+		_gomb(h, Nyelv.t("gy_igazi"), _uj_jatek_menu)
+	elif mod != "vendeg":
 		_gomb(h, Nyelv.t("ujra"), func():
 			f.queue_free()
 			_indit_uj())
 	_gomb(h, Nyelv.t("fomenu"), _fomenu)
+	_erem_toast(uj_eremek)
 
 
+# ── Szünet, vissza-gomb ────────────────────────────────────
+
+func _el(n: Node) -> bool:
+	return n != null and is_instance_valid(n) and not n.is_queued_for_deletion()
+
+
+## helyi játékban (gép ellen, egy gépen) a nyitott szünetmenü vagy tipp megállítja a játékot
+func _megallitva() -> bool:
+	return mod == "helyi" and jatek_fut and (_el(_szunet_fedo) or _el(_tipp_fedo))
+
+
+## egyszerre csak egy szünetmenü lehet nyitva: ha már nyitva van, ez becsukja
 func _szunet_menu() -> void:
+	if _el(_szunet_fedo):
+		_szunet_bezar()
+		return
 	var f := ColorRect.new()
 	f.color = Color(0, 0, 0, 0.7)
 	f.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(f)
+	_szunet_fedo = f
 	var v := _panel(f, 420)
 	_cimke(v, Nyelv.t("szunet"), 30, true, true)
-	_gomb(v, Nyelv.t("folytat"), func(): f.queue_free())
+	if mod != "helyi":
+		_cimke(v, Nyelv.t("szunet_online"), 15).add_theme_color_override("font_color", Rajz.HALVANY)
+	_gomb(v, Nyelv.t("folytat"), _szunet_bezar)
 	_gomb(v, Nyelv.t("szabaly"), func():
+		if _el(_szunet_szabaly):
+			return
 		var r := ColorRect.new()
 		r.color = Color(0, 0, 0, 0.85)
 		r.set_anchors_preset(Control.PRESET_FULL_RECT)
 		f.add_child(r)
+		_szunet_szabaly = r
 		var v2 := _panel(r, 900)
 		v2.add_child(_szabaly_doboz(560))
 		_gomb(v2, Nyelv.t("vissza"), func(): r.queue_free()))
@@ -1524,15 +1666,221 @@ func _szunet_menu() -> void:
 	var hs := _csuszka(float(Adat.beall["hang"]))
 	_sor(v, Nyelv.t("hangok"), hs)
 	hs.value_changed.connect(func(x): Adat.beall["hang"] = x; Adat.ment_beall())
-	_gomb(v, Nyelv.t("ment_kilep") if mod == "helyi" else Nyelv.t("kilep_jatek"), func():
+	_gomb(v, Nyelv.t("ment_kilep") if mod == "helyi" and not _gyak else Nyelv.t("kilep_jatek"), func():
 		_mentes()
-		f.queue_free()
 		_fomenu())
 
 
+func _szunet_bezar() -> void:
+	if _el(_szunet_fedo):
+		_szunet_fedo.queue_free()
+	_szunet_fedo = null
+	_szunet_szabaly = null
+
+
 func _unhandled_key_input(e: InputEvent) -> void:
-	if e.is_pressed() and e is InputEventKey and (e as InputEventKey).keycode == KEY_ESCAPE and jatek_fut:
-		_szunet_menu()
+	var k := e as InputEventKey
+	if k and k.pressed and not k.echo and k.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		_vissza_gomb(false)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_vissza_gomb(true)
+
+
+## Esc és az Android vissza-gombja: játékban a szünetmenü (ki-be), menüben egy képernyővel vissza,
+## a főmenüben (csak Androidon) kilépés
+func _vissza_gomb(android: bool) -> void:
+	if _el(_tipp_fedo):
+		_tipp_bezar()
+		return
+	if jatek_fut:
+		if _el(_vege_fedo):
+			_fomenu()
+		elif _el(_szunet_szabaly):
+			_szunet_szabaly.queue_free()
+			_szunet_szabaly = null
+		else:
+			_szunet_menu()
+		return
+	if _vissza_cel.is_valid():
+		_vissza_cel.call()
+	elif android:
+		get_tree().quit()
+
+
+# ── Gyakorlójáték ──────────────────────────────────────────
+
+## vezetett első játék egy gépi kalóz ellen: rögzített mag és fordulók, így a lapok és a gép lépései
+## mindig ugyanazok (amíg a játékos is ugyanúgy lép); a tippek az állapotból és az eseményekből jönnek
+func _gyakorlo() -> void:
+	mod = "helyi"
+	_gyak = true
+	_gyak_ki = false
+	_gyak_lattuk = {}
+	_gyak_sor = ["start"]
+	helyek = [{"tipus": "ember", "nev": Adat.nev(), "azon": "", "kar": 3},
+		{"tipus": "gep", "nev": "Rex", "azon": "", "kar": 1}]
+	_indit_uj()
+
+
+## eseményből fakadó tippek (a lejátszott esemény után jönnek)
+func _gyak_esemeny(t: String) -> void:
+	var id := ""
+	match t:
+		"rablas":
+			id = "rablas"
+		"rabol":
+			id = "zsakmany"
+		"lo":
+			id = "loves"
+	if id != "" and not _gyak_lattuk.has(id) and not id in _gyak_sor:
+		_gyak_sor.append(id)
+
+
+## állapotból fakadó tippek (amikor minden esemény lement); igaz, ha most nyílt egy tipp
+func _gyak_allapot() -> bool:
+	if a["nyertes"] != "":
+		return _gyak_tipp("vege")
+	var sajat := 0 in Szabaly.varunk(a)
+	match str(a["fazis"]):
+		"terv":
+			if sajat and (_gyak_tipp("lapok") or _gyak_tipp("program")):
+				return true
+			if sajat and Szabaly.kor_tipus(a) == "r" and _gyak_tipp("rejtett"):
+				return true
+			for c in a["kozos"]:
+				if int(c["ki"]) == 0:
+					return _gyak_tipp("kozos")
+		"rablas":
+			if sajat:
+				return _gyak_tipp("valaszt")
+	return false
+
+
+func _gyak_tipp(id: String) -> bool:
+	if _gyak_ki or _gyak_lattuk.has(id):
+		return false
+	_gyak_lattuk[id] = true
+	_tipp_id = id
+	var f := ColorRect.new()
+	f.color = Color(0.01, 0.02, 0.06, 0.35)
+	f.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(f)
+	_tipp_fedo = f
+	var m := MarginContainer.new()
+	m.set_anchors_preset(Control.PRESET_FULL_RECT)
+	m.add_theme_constant_override("margin_top", 112)
+	m.add_theme_constant_override("margin_bottom", 12)
+	f.add_child(m)
+	var oszlop := VBoxContainer.new()
+	var hely: String = GYAK_HELY.get(id, "lent")
+	oszlop.alignment = BoxContainer.ALIGNMENT_BEGIN if hely == "fent" else (BoxContainer.ALIGNMENT_CENTER if hely == "kozep" else BoxContainer.ALIGNMENT_END)
+	m.add_child(oszlop)
+	var cc := CenterContainer.new()
+	oszlop.add_child(cc)
+	var p := PanelContainer.new()
+	p.custom_minimum_size.x = 760
+	var st := _stilus(Color(0.03, 0.07, 0.16, 0.96), Rajz.NEON_K, 18, 2, Color(Rajz.NEON_K, 0.35), 16)
+	st.set_content_margin_all(18)
+	p.add_theme_stylebox_override("panel", st)
+	cc.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	p.add_child(v)
+	var fej := _cimke(v, "%s  ·  %d / %d" % [Nyelv.t("gy_tipp"), GYAK_TIPPEK.find(id) + 1, GYAK_TIPPEK.size()], 14, true)
+	fej.add_theme_color_override("font_color", Rajz.NEON_K)
+	_cimke(v, Nyelv.t("gy_%s_c" % id), 28, true, true)
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.scroll_active = false
+	r.custom_minimum_size.x = 720
+	r.add_theme_font_size_override("normal_font_size", 18)
+	r.add_theme_font_size_override("bold_font_size", 18)
+	r.text = Nyelv.t("gy_" + id)
+	v.add_child(r)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 16)
+	v.add_child(h)
+	_gomb(h, Nyelv.t("gy_tovabb"), _tipp_bezar).custom_minimum_size.x = 200
+	if id != "vege":
+		_gomb(h, Nyelv.t("gy_ki"), func():
+			_gyak_ki = true
+			_gyak_sor = []
+			_tipp_bezar())
+	Hang.szol("csengo", 1.2)
+	p.modulate.a = 0.0
+	create_tween().tween_property(p, "modulate:a", 1.0, 0.25)
+	return true
+
+
+func _tipp_bezar() -> void:
+	if _el(_tipp_fedo):
+		_tipp_fedo.queue_free()
+	_tipp_fedo = null
+
+
+# ── Érmek ──────────────────────────────────────────────────
+
+func _erem_nev(id: String) -> String:
+	if id.length() == 2 and id.begins_with("k"):
+		return Nyelv.t("er_kar") % Nyelv.t(id)
+	return Nyelv.t("er_" + id)
+
+
+func _erem_leiras(id: String) -> String:
+	if id.length() == 2 and id.begins_with("k"):
+		return Nyelv.t("erl_kar") % Nyelv.t(id)
+	return Nyelv.t("erl_" + id)
+
+
+func _erem_ikon(c: CanvasItem, p: Vector2, r: float, kesz: bool) -> void:
+	var sz := Rajz.ARANY if kesz else Color(0.4, 0.45, 0.55, 0.6)
+	if kesz:
+		c.draw_circle(p, r + 3, Color(Rajz.ARANY, 0.25))
+	c.draw_circle(p, r, sz.darkened(0.35))
+	c.draw_circle(p, r - 3, sz)
+	var pts := PackedVector2Array()
+	for i in 10:
+		pts.append(p + Vector2.from_angle(-PI / 2 + i * PI / 5) * ((r - 4) if i % 2 == 0 else (r - 4) * 0.45))
+	c.draw_colored_polygon(pts, sz.darkened(0.5) if kesz else Color(0.2, 0.22, 0.3))
+
+
+## felugró értesítés az újonnan megszerzett érmekről (jobb felül, egymás alatt)
+func _erem_toast(ids: Array) -> void:
+	for x in ids.size():
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", _stilus(Color(0.12, 0.09, 0.02, 0.95), Rajz.ARANY, 14, 2, Color(Rajz.ARANY, 0.4), 14))
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.z_index = 50
+		p.custom_minimum_size = Vector2(340, 0)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		p.add_child(h)
+		var ikon := Control.new()
+		ikon.custom_minimum_size = Vector2(34, 34)
+		ikon.draw.connect(func(): _erem_ikon(ikon, Vector2(17, 17), 15, true))
+		h.add_child(ikon)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		h.add_child(v)
+		_cimke(v, Nyelv.t("uj_erem"), 13, false).add_theme_color_override("font_color", Rajz.HALVANY)
+		var n := _cimke(v, _erem_nev(str(ids[x])), 19, false)
+		n.add_theme_font_override("font", Rajz.vastag_betu)
+		n.add_theme_color_override("font_color", Rajz.ARANY)
+		add_child(p)
+		p.position = Vector2(1300, 16 + x * 74)
+		var tw := create_tween()
+		tw.tween_interval(0.4 + x * 0.5)
+		tw.tween_callback(func(): Hang.szol("pont", 1.3))
+		tw.tween_property(p, "position:x", 1280.0 - 356.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(3.5)
+		tw.tween_property(p, "modulate:a", 0.0, 0.5)
+		tw.tween_callback(p.queue_free)
 
 
 # ── Fejlesztői segédek ─────────────────────────────────────

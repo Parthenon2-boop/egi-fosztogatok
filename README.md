@@ -4,6 +4,7 @@
 
 - **Hat karakter** saját képességgel (Kira, Bruno, Zéta, Volt, Mira, Oszi), hat akciólap-fajta, őrrobot, fordulókártyák és események (meteorraj, vészfékezés, riasztás…).
 - **Játékmódok:** gép ellen, többen egy gépen (titkos kéz, átadással), online szoba szobakóddal (Parthenon-fiókkal).
+- **Gyakorlójáték** lépésenkénti tippekkel az első rabláshoz, **érmek** a Statisztika képernyőn.
 - **Platformok:** Windows, macOS, böngésző, Android – a [ParthLauncherből](https://parthlauncher.hu) is indítható.
 
 ## Szabályok röviden
@@ -15,7 +16,7 @@
 
 ## Fejlesztés
 
-- Godot 4.7, GDScript. Szabálymotor: `scripts/szabaly.gd`, tesztek: `godot --headless -s res://tests/teszt.gd`.
+- Godot 4.7, GDScript. Szabálymotor: `scripts/szabaly.gd`, tesztek: `godot --headless --audio-driver Dummy -s res://tests/teszt.gd` (szabályok) és `-s res://tests/felulet.gd` (szünet, Esc/vissza-gomb, atomikus mentés, a gyakorlójáték végigjátszása).
 - Hangok és zene: `python tools/hangok.py` → `audio/` (programból készültek).
 - Kiadás: egy `vX.Y.Z` címke elindítja a `.github/workflows/kiadas.yml`-t.
 

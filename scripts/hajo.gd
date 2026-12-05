@@ -26,12 +26,22 @@ func _process(d: float) -> void:
 			if _rnd.randf() < 0.7:
 				var y := tr.position.y + tr.size.y * (0.32 if i == 0 else 0.68) + _rnd.randf_range(-6, 6)
 				_szikrak.append([tr.position.x - 34, y, -_rnd.randf_range(160, 320), _rnd.randf_range(-14, 14), _rnd.randf_range(0.25, 0.6)])
-	for p in _szikrak:
+	# léptetés és a kihunyt szikrák eltávolítása helyben (cserés törlés, nincs új tömb képkockánként)
+	var n := _szikrak.size()
+	var i := n - 1
+	while i >= 0:
+		var p: Array = _szikrak[i]
 		p[0] += p[2] * d
 		p[1] += p[3] * d
 		p[4] -= d
-	_szikrak = _szikrak.filter(func(p): return p[4] > 0.0)
-	queue_redraw()
+		if p[4] <= 0.0:
+			_szikrak[i] = _szikrak[n - 1]
+			n -= 1
+		i -= 1
+	if n < _szikrak.size():
+		_szikrak.resize(n)
+	if is_visible_in_tree():
+		queue_redraw()
 
 
 func modul_rect(k: int) -> Rect2:

@@ -85,8 +85,8 @@ static func _kristaly(a: Dictionary) -> Dictionary:
 
 # ── Új játék ───────────────────────────────────────────────
 
-## jatekosok: [{nev, gep, kar}]
-static func uj(jatekosok: Array, mag: int) -> Dictionary:
+## jatekosok: [{nev, gep, kar}]; fordulok: ha nem üres, ezek a fordulókártyák (a gyakorlójátékhoz)
+static func uj(jatekosok: Array, mag: int, fordulok: Array = []) -> Dictionary:
 	var n := jatekosok.size()
 	var a := {
 		"jatekosok": [], "vonat": [], "robot": 0, "fordulok": [], "fordulo": 0, "kezdo": 0,
@@ -123,6 +123,8 @@ static func uj(jatekosok: Array, mag: int) -> Dictionary:
 	for x in FORDULOK - 1:
 		a["fordulok"].append(lista[x])
 	a["fordulok"].append(FORD_VEG[_rnd_int(a, FORD_VEG.size())].duplicate(true))
+	if not fordulok.is_empty():
+		a["fordulok"] = fordulok.duplicate(true)
 	a["kezdo"] = _rnd_int(a, n)
 	_fordulo_indul(a)
 	return a
